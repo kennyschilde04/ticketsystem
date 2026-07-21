@@ -40,21 +40,21 @@ Empfohlener Ablauf:
 3. **Push**-Button klicken (oder `git add data && git commit -m "..." && git push`), damit der
    andere deine Änderungen sehen kann.
 
-## Remote-Repository einrichten
+## Repository
 
-Damit `Pull`/`Push` funktionieren, braucht das Repo ein Remote (z. B. auf GitHub oder GitLab).
-Einmalig einrichten:
+Das Projekt liegt auf GitHub: https://github.com/kennyschilde04/ticketsystem
+
+Der Kollege klont es einmalig:
 
 ```bash
-git init
-git add .
-git commit -m "Initial commit"
-git remote add origin <URL-eures-Remote-Repos>
-git push -u origin main
+git clone https://github.com/kennyschilde04/ticketsystem.git
+cd ticketsystem
+npm install
+npm start
 ```
 
-Der Kollege klont danach einmalig mit `git clone <URL>`, führt `npm install` aus und startet
-die App genauso mit `npm start`.
+**Wichtig:** Damit der Kollege pushen kann (nicht nur pullen), muss er als Collaborator zum
+Repo hinzugefügt werden: GitHub → Repo → *Settings* → *Collaborators* → *Add people*.
 
 ## Datenstruktur
 
