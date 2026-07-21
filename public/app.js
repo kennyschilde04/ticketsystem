@@ -78,34 +78,45 @@ function matchesFilters(t) {
 }
 
 const PRIORITY_LABEL = { high: "Hoch", medium: "Mittel", low: "Niedrig" };
+const STATUS_TITLE = { todo: "Offen", "in-progress": "In Arbeit", done: "Erledigt" };
+const STATUS_RING = { todo: "var(--todo)", "in-progress": "var(--progress)", done: "var(--done)" };
+const STATUS_SOFT = { todo: "var(--surface-2)", "in-progress": "var(--progress-soft)", done: "var(--done-soft)" };
+const STATUS_ICON = {
+  todo: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.8"/></svg>',
+  "in-progress": '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.8"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
+  done: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5 8.2l2 2 4-4.4" stroke="var(--surface)" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+function statusPicker(t) {
+  const wrap = document.createElement("div");
+  wrap.className = "status-picker";
+  ["todo", "in-progress", "done"].forEach((status) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "status-btn" + (t.status === status ? " is-active" : "");
+    btn.dataset.status = status;
+    btn.title = STATUS_TITLE[status];
+    btn.innerHTML = STATUS_ICON[status];
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setStatus(t, status);
+    });
+    wrap.appendChild(btn);
+  });
+  return wrap;
+}
 
 function ticketCard(t) {
   const card = document.createElement("div");
   card.className = "card" + (t.status === "done" ? " is-done" : "");
   card.draggable = true;
   card.dataset.id = t.id;
-
-  const top = document.createElement("div");
-  top.className = "card-top";
-
-  const check = document.createElement("button");
-  check.type = "button";
-  check.className = "card-check" + (t.status === "done" ? " is-checked" : "");
-  check.innerHTML = t.status === "done"
-    ? '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5l2.7 2.7L9 2" stroke="white" stroke-width="1.6" fill="none"/></svg>'
-    : "";
-  check.title = "Erledigt umschalten";
-  check.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleDone(t);
-  });
+  card.dataset.priority = t.priority;
 
   const title = document.createElement("div");
   title.className = "card-title";
   title.textContent = t.title;
-
-  top.append(check, title);
-  card.appendChild(top);
+  card.appendChild(title);
 
   if (t.description) {
     const desc = document.createElement("div");
@@ -126,15 +137,23 @@ function ticketCard(t) {
     el.textContent = tag;
     meta.appendChild(el);
   });
+  card.appendChild(meta);
+
+  const footer = document.createElement("div");
+  footer.className = "card-footer";
   if (t.assignee) {
     const a = document.createElement("span");
     a.className = "card-assignee";
     a.textContent = t.assignee;
-    meta.appendChild(a);
+    footer.appendChild(a);
   }
-  card.appendChild(meta);
+  footer.appendChild(statusPicker(t));
+  card.appendChild(footer);
 
-  card.addEventListener("click", () => openTicketDialog(t));
+  card.addEventListener("click", (e) => {
+    if (e.target.closest(".status-picker")) return;
+    openTicketDialog(t);
+  });
 
   card.addEventListener("dragstart", (e) => {
     card.classList.add("is-dragging");
@@ -146,12 +165,24 @@ function ticketCard(t) {
   return card;
 }
 
-async function toggleDone(t) {
-  const nextStatus = t.status === "done" ? "todo" : "done";
-  const updated = await api("PUT", `/api/tickets/${t.id}`, { status: nextStatus });
+async function setStatus(t, status) {
+  if (t.status === status) return;
+  const updated = await api("PUT", `/api/tickets/${t.id}`, { status });
   const idx = tickets.findIndex((x) => x.id === t.id);
   if (idx !== -1) tickets[idx] = updated;
   renderBoard();
+  flashCard(t.id, status);
+}
+
+function flashCard(id, status) {
+  requestAnimationFrame(() => {
+    const el = $(`.card[data-id="${id}"]`);
+    if (!el) return;
+    el.style.setProperty("--flash-ring", STATUS_RING[status]);
+    el.style.setProperty("--flash-bg", STATUS_SOFT[status]);
+    el.classList.add("is-flashing");
+    el.addEventListener("animationend", () => el.classList.remove("is-flashing"), { once: true });
+  });
 }
 
 function renderBoard() {
@@ -196,6 +227,7 @@ function initDragAndDrop() {
       const idx = tickets.findIndex((x) => x.id === id);
       tickets[idx] = updated;
       renderBoard();
+      flashCard(id, status);
     });
   });
 }
@@ -260,6 +292,10 @@ let ideaEdges = [];
 let connectMode = false;
 let connectFrom = null;
 let dragState = null;
+let selectedNodeId = null;
+let ideaTextDebounce = null;
+
+const NODE_COLORS = ["#2f5fdb", "#c8791f", "#1f9d55", "#d1425a", "#7c4fd1", "#0f9aa8"];
 
 async function loadIdeas() {
   const data = await api("GET", "/api/ideas");
@@ -274,13 +310,21 @@ function renderMindmap() {
   renderEdges();
 }
 
+async function deleteNode(id) {
+  await api("DELETE", `/api/ideas/nodes/${id}`);
+  ideaNodes = ideaNodes.filter((x) => x.id !== id);
+  ideaEdges = ideaEdges.filter((x) => x.from !== id && x.to !== id);
+  if (selectedNodeId === id) deselectNode();
+  renderMindmap();
+}
+
 function nodeEl(n) {
   const el = document.createElement("div");
-  el.className = "node";
+  el.className = "node" + (n.id === selectedNodeId ? " is-selected" : "");
   el.dataset.id = n.id;
   el.style.left = `${n.x}px`;
   el.style.top = `${n.y}px`;
-  el.style.borderColor = n.color;
+  el.style.setProperty("--node-color", n.color);
   el.textContent = n.text;
 
   const del = document.createElement("button");
@@ -290,50 +334,97 @@ function nodeEl(n) {
   del.title = "Löschen";
   del.addEventListener("click", async (e) => {
     e.stopPropagation();
-    await api("DELETE", `/api/ideas/nodes/${n.id}`);
-    ideaNodes = ideaNodes.filter((x) => x.id !== n.id);
-    ideaEdges = ideaEdges.filter((x) => x.from !== n.id && x.to !== n.id);
-    renderMindmap();
+    await deleteNode(n.id);
   });
   el.appendChild(del);
 
-  el.addEventListener("dblclick", (e) => {
-    e.stopPropagation();
-    el.contentEditable = "true";
-    el.focus();
-    document.execCommand("selectAll", false, null);
-  });
-
-  el.addEventListener("blur", async () => {
-    if (el.contentEditable !== "true") return;
-    el.contentEditable = "false";
-    const text = el.textContent.trim() || "Idee";
-    if (text !== n.text) {
-      n.text = text;
-      await api("PUT", `/api/ideas/nodes/${n.id}`, { text });
-    }
-    renderMindmap();
-  });
-
   el.addEventListener("mousedown", (e) => {
-    if (el.contentEditable === "true") return;
     if (e.target === del) return;
     if (connectMode) {
       e.stopPropagation();
       handleConnectClick(n);
       return;
     }
-    dragState = {
-      id: n.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: n.x,
-      origY: n.y,
-    };
+    dragState = { id: n.id, startX: e.clientX, startY: e.clientY, origX: n.x, origY: n.y };
     el.style.cursor = "grabbing";
   });
 
   return el;
+}
+
+function selectNode(node) {
+  selectedNodeId = node.id;
+  $$(".node").forEach((el) => el.classList.toggle("is-selected", el.dataset.id === node.id));
+  $("#idea-editor").hidden = false;
+  $("#mindmap-hint").hidden = true;
+  const input = $("#idea-editor-input");
+  input.value = node.text;
+  renderColorSwatches(node);
+}
+
+function deselectNode() {
+  selectedNodeId = null;
+  $$(".node").forEach((el) => el.classList.remove("is-selected"));
+  $("#idea-editor").hidden = true;
+  $("#mindmap-hint").hidden = false;
+}
+
+function renderColorSwatches(node) {
+  const wrap = $("#idea-editor-colors");
+  wrap.innerHTML = "";
+  NODE_COLORS.forEach((color) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "color-dot" + (node.color === color ? " is-active" : "");
+    dot.style.background = color;
+    dot.title = color;
+    dot.addEventListener("click", async () => {
+      node.color = color;
+      await api("PUT", `/api/ideas/nodes/${node.id}`, { color });
+      renderMindmap();
+      renderColorSwatches(node);
+    });
+    wrap.appendChild(dot);
+  });
+}
+
+function initIdeaEditor() {
+  const input = $("#idea-editor-input");
+
+  input.addEventListener("input", () => {
+    const node = ideaNodes.find((n) => n.id === selectedNodeId);
+    if (!node) return;
+    node.text = input.value;
+    renderMindmap();
+    clearTimeout(ideaTextDebounce);
+    ideaTextDebounce = setTimeout(() => {
+      const text = (node.text || "").trim() || "Idee";
+      node.text = text;
+      api("PUT", `/api/ideas/nodes/${node.id}`, { text });
+    }, 400);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); input.blur(); }
+    if (e.key === "Escape") { e.preventDefault(); deselectNode(); }
+  });
+
+  input.addEventListener("blur", async () => {
+    const node = ideaNodes.find((n) => n.id === selectedNodeId);
+    if (!node) return;
+    clearTimeout(ideaTextDebounce);
+    const text = (node.text || "").trim() || "Idee";
+    node.text = text;
+    await api("PUT", `/api/ideas/nodes/${node.id}`, { text });
+    renderMindmap();
+  });
+
+  $("#idea-editor-delete").addEventListener("click", async () => {
+    if (!selectedNodeId) return;
+    await deleteNode(selectedNodeId);
+  });
+
+  $("#idea-editor-close").addEventListener("click", () => deselectNode());
 }
 
 function renderEdges() {
@@ -375,12 +466,13 @@ function handleConnectClick(node) {
 function setConnectMode(on) {
   connectMode = on;
   connectFrom = null;
+  if (on) deselectNode();
   $$(".node").forEach((el) => el.classList.remove("is-selected"));
   $("#btn-connect-mode").classList.toggle("btn-primary", on);
   $("#btn-connect-mode").classList.toggle("btn-ghost", !on);
   $("#mindmap-hint").textContent = on
     ? "Ersten Knoten anklicken zum Verbinden."
-    : "Knoten ziehen zum Verschieben. Doppelklick zum Bearbeiten.";
+    : "Knoten anklicken zum Bearbeiten, ziehen zum Verschieben.";
 }
 
 function initMindmap() {
@@ -403,6 +495,12 @@ function initMindmap() {
     wrap.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   });
 
+  wrap.addEventListener("mousedown", (e) => {
+    if (e.target === wrap || e.target.id === "node-layer" || e.target.id === "edge-layer") {
+      if (!connectMode) deselectNode();
+    }
+  });
+
   window.addEventListener("mousemove", (e) => {
     if (!dragState) return;
     const dx = e.clientX - dragState.startX;
@@ -419,13 +517,21 @@ function initMindmap() {
     renderEdges();
   });
 
-  window.addEventListener("mouseup", async () => {
+  window.addEventListener("mouseup", async (e) => {
     if (!dragState) return;
     const node = ideaNodes.find((n) => n.id === dragState.id);
     const el = wrap.querySelector(`.node[data-id="${dragState.id}"]`);
     if (el) el.style.cursor = "grab";
+    const dx = Math.abs(e.clientX - dragState.startX);
+    const dy = Math.abs(e.clientY - dragState.startY);
+    const wasClick = dx < 4 && dy < 4;
     dragState = null;
-    if (node) await api("PUT", `/api/ideas/nodes/${node.id}`, { x: node.x, y: node.y });
+    if (!node) return;
+    if (wasClick) {
+      selectNode(node);
+    } else {
+      await api("PUT", `/api/ideas/nodes/${node.id}`, { x: node.x, y: node.y });
+    }
   });
 }
 
@@ -473,6 +579,7 @@ function initSync() {
   initTicketDialog();
   initDragAndDrop();
   initMindmap();
+  initIdeaEditor();
   initSync();
   await loadTickets();
   await loadIdeas();

@@ -83,8 +83,16 @@
         <div class="toolbar-group">
           <button class="btn btn-primary" id="btn-new-node" type="button">+ Neue Idee</button>
           <button class="btn btn-ghost" id="btn-connect-mode" type="button">Verbinden</button>
-          <span class="hint" id="mindmap-hint">Knoten ziehen zum Verschieben. Doppelklick zum Bearbeiten.</span>
+          <span class="hint" id="mindmap-hint">Knoten anklicken zum Bearbeiten, ziehen zum Verschieben.</span>
         </div>
+
+        <div class="idea-editor" id="idea-editor" hidden>
+          <input type="text" id="idea-editor-input" class="input idea-editor-input" placeholder="Text der Idee..." maxlength="200" />
+          <div class="idea-editor-colors" id="idea-editor-colors"></div>
+          <button class="btn btn-ghost btn-sm" id="idea-editor-delete" type="button">Löschen</button>
+          <button class="btn btn-primary btn-sm" id="idea-editor-close" type="button">Fertig</button>
+        </div>
+
         <button class="btn btn-ghost" id="btn-clear-canvas" type="button" title="Ansicht zentrieren">Zentrieren</button>
       </div>
       <div class="canvas-wrap" id="canvas-wrap">
@@ -107,7 +115,7 @@
 
     <label class="field">
       <span>Beschreibung</span>
-      <textarea id="field-description" class="input textarea" rows="4" maxlength="2000"></textarea>
+      <textarea id="field-description" class="input textarea" rows="6" maxlength="2000"></textarea>
     </label>
 
     <div class="field-row">
