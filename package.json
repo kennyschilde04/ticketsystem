@@ -1,0 +1,14 @@
+{
+  "name": "ticketsystem",
+  "version": "1.0.0",
+  "description": "Lokales Ticket- und Ideen-System (Tickets + Mindmap) ohne Datenbank, Sync über Git.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
