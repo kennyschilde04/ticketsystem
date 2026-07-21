@@ -353,6 +353,7 @@ function nodeEl(n) {
 }
 
 function selectNode(node) {
+  const wasAlreadySelected = selectedNodeId === node.id;
   selectedNodeId = node.id;
   $$(".node").forEach((el) => el.classList.toggle("is-selected", el.dataset.id === node.id));
   $("#idea-editor").hidden = false;
@@ -360,6 +361,14 @@ function selectNode(node) {
   const input = $("#idea-editor-input");
   input.value = node.text;
   renderColorSwatches(node);
+
+  if (!wasAlreadySelected) {
+    const el = $(`.node[data-id="${node.id}"]`);
+    if (el) {
+      el.classList.add("is-selecting");
+      el.addEventListener("animationend", () => el.classList.remove("is-selecting"), { once: true });
+    }
+  }
 }
 
 function deselectNode() {
