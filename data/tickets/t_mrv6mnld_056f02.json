@@ -2,11 +2,11 @@
   "id": "t_mrv6mnld_056f02",
   "title": "Erster Test",
   "description": "Test des git Setups",
-  "status": "done",
+  "status": "in-progress",
   "priority": "low",
   "tags": [],
   "assignee": "Ferdi",
   "createdBy": "",
   "createdAt": "2026-07-21T21:45:19.345Z",
-  "updatedAt": "2026-07-21T21:54:33.789Z"
+  "updatedAt": "2026-07-21T22:03:29.238Z"
 }
